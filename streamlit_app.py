@@ -1,246 +1,595 @@
 
 import streamlit as st
 import requests
+import base64
 import uuid
-import os
-from pathlib import Path
+
 from PIL import Image
 from io import BytesIO
 from supabase import create_client
-import base64
+
+
+# =========================================
+# PAGE CONFIGURATION
+# =========================================
 
 st.set_page_config(
     page_title="BINNYAI",
     page_icon="✨",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="collapsed"
 )
 
-MODEL_ID = "stabilityai/stable-diffusion-xl-base-1.0"
 
-st.markdown("""
-<style>
-.stApp {
-    background: #0b0b14;
-    color: white;
-}
-h1, h2, h3 {
-    color: #b9a4ff;
-}
-.stButton button {
-    background: #7547e8;
-    color: white;
-    border-radius: 12px;
-    border: none;
-}
-</style>
-""", unsafe_allow_html=True)
+# =========================================
+# CONFIGURATION FROM STREAMLIT SECRETS
+# =========================================
 
-st.title("✨ BINNYAI")
-st.caption("AI IMAGE STUDIO • Powered by Stable Diffusion XL")
-st.divider()
+GPU_API_URL = st.secrets.get("GPU_API_URL", "").strip().rstrip("/")
+GPU_API_KEY = st.secrets.get("GPU_API_KEY", "").strip()
 
-# Supabase configuration
-def get_supabase():
-    url = st.secrets.get("SUPABASE_URL", "")
-    key = st.secrets.get("SUPABASE_ANON_KEY", "")
+SUPABASE_URL = st.secrets.get("SUPABASE_URL", "").strip()
+SUPABASE_ANON_KEY = st.secrets.get("SUPABASE_ANON_KEY", "").strip()
 
-    if not url or not key:
-        st.error("Supabase configuration missing.")
-        return None
 
-    return create_client(url, key)
+# =========================================
+# SESSION STATE
+# =========================================
 
-# Session state
 if "user" not in st.session_state:
     st.session_state.user = None
+
+if "supabase_client" not in st.session_state:
+    st.session_state.supabase_client = None
 
 if "history" not in st.session_state:
     st.session_state.history = []
 
-# Authentication
-if not st.session_state.user:
 
-    login_tab, signup_tab = st.tabs(["Login", "Sign Up"])
+# =========================================
+# SUPABASE CLIENT
+# =========================================
+
+def get_supabase():
+
+    if not SUPABASE_URL or not SUPABASE_ANON_KEY:
+        raise RuntimeError(
+            "Supabase configuration missing in Streamlit Secrets."
+        )
+
+    if st.session_state.supabase_client is None:
+        st.session_state.supabase_client = create_client(
+            SUPABASE_URL,
+            SUPABASE_ANON_KEY
+        )
+
+    return st.session_state.supabase_client
+
+
+# =========================================
+# CUSTOM DESIGN
+# =========================================
+
+st.markdown("""
+<style>
+
+.stApp {
+    background: linear-gradient(
+        135deg,
+        #090912,
+        #141025,
+        #090912
+    );
+    color: white;
+}
+
+h1, h2, h3 {
+    color: #c4aaff;
+}
+
+p, label, span {
+    color: #eeeeff;
+}
+
+.stButton > button {
+    width: 100%;
+    background: linear-gradient(
+        90deg,
+        #7547e8,
+        #4435c9
+    );
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 10px;
+    font-weight: bold;
+}
+
+.stButton > button:hover {
+    background: linear-gradient(
+        90deg,
+        #9167ff,
+        #6254ed
+    );
+    color: white;
+}
+
+.stTextArea textarea {
+    background: #171528;
+    color: white;
+    border-radius: 10px;
+}
+
+.stTextInput input {
+    background: #171528;
+    color: white;
+    border-radius: 10px;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+
+# =========================================
+# HEADER
+# =========================================
+
+st.markdown(
+    "<h1 style='text-align:center;'>✨ BINNYAI</h1>",
+    unsafe_allow_html=True
+)
+
+st.markdown(
+    "<p style='text-align:center;'>"
+    "AI IMAGE STUDIO • Powered by Stable Diffusion XL"
+    "</p>",
+    unsafe_allow_html=True
+)
+
+st.divider()
+
+
+# =========================================
+# CONFIGURATION CHECK
+# =========================================
+
+try:
+    supabase = get_supabase()
+
+except Exception as e:
+    st.error(str(e))
+    st.stop()
+
+
+# =========================================
+# AUTHENTICATION
+# =========================================
+
+if st.session_state.user is None:
+
+    st.markdown(
+        "<h2 style='text-align:center;'>Welcome to BINNYAI</h2>",
+        unsafe_allow_html=True
+    )
+
+    login_tab, signup_tab = st.tabs([
+        "🔐 Login",
+        "📝 Sign Up"
+    ])
+
+    # -------------------------------------
+    # LOGIN
+    # -------------------------------------
 
     with login_tab:
-        email = st.text_input("Email", key="login_email")
+
+        st.subheader("Login to your account")
+
+        email = st.text_input(
+            "Email",
+            key="login_email"
+        )
+
         password = st.text_input(
             "Password",
             type="password",
             key="login_password"
         )
 
-        if st.button("Login", use_container_width=True):
-            try:
-                client = get_supabase()
-                if client:
-                    result = client.auth.sign_in_with_password({
-                        "email": email,
+        if st.button(
+            "Login",
+            key="login_button",
+            use_container_width=True
+        ):
+
+            if not email.strip() or not password:
+                st.warning("Please enter email and password.")
+
+            else:
+
+                try:
+
+                    result = supabase.auth.sign_in_with_password({
+                        "email": email.strip(),
                         "password": password
                     })
-                    st.session_state.user = result.user
-                    st.success("Login successful!")
-                    st.rerun()
-            except Exception as e:
-                st.error(f"Login error: {e}")
+
+                    if result.user:
+
+                        st.session_state.user = result.user
+
+                        st.success("Login successful!")
+
+                        st.rerun()
+
+                    else:
+                        st.error("Login failed.")
+
+                except Exception as e:
+                    st.error(f"Login error: {e}")
+
+
+    # -------------------------------------
+    # SIGN UP
+    # -------------------------------------
 
     with signup_tab:
-        new_email = st.text_input("Email", key="signup_email")
+
+        st.subheader("Create your BINNYAI account")
+
+        new_email = st.text_input(
+            "Email",
+            key="signup_email"
+        )
+
         new_password = st.text_input(
-            "Password",
+            "Create Password",
             type="password",
             key="signup_password"
         )
 
-        if st.button("Create Account", use_container_width=True):
-            try:
-                if len(new_password) < 8:
-                    st.error("Password must be at least 8 characters.")
-                else:
-                    client = get_supabase()
-                    if client:
-                        result = client.auth.sign_up({
-                            "email": new_email,
-                            "password": new_password
-                        })
-                        if result.session:
-                            st.session_state.user = result.user
-                            st.success("Account created!")
-                            st.rerun()
-                        else:
-                            st.success(
-                                "Signup successful. Check your email "
-                                "for confirmation, then login."
-                            )
-            except Exception as e:
-                st.error(f"Signup error: {e}")
+        confirm_password = st.text_input(
+            "Confirm Password",
+            type="password",
+            key="confirm_password"
+        )
+
+        if st.button(
+            "Create Account",
+            key="signup_button",
+            use_container_width=True
+        ):
+
+            if not new_email.strip():
+                st.warning("Enter your email.")
+
+            elif len(new_password) < 8:
+                st.warning(
+                    "Password must be at least 8 characters."
+                )
+
+            elif new_password != confirm_password:
+                st.error("Passwords do not match.")
+
+            else:
+
+                try:
+
+                    result = supabase.auth.sign_up({
+                        "email": new_email.strip(),
+                        "password": new_password
+                    })
+
+                    if result.session and result.user:
+
+                        st.session_state.user = result.user
+
+                        st.success("Account created!")
+
+                        st.rerun()
+
+                    else:
+
+                        st.success(
+                            "Account created. Check your email "
+                            "for confirmation, then log in."
+                        )
+
+                except Exception as e:
+                    st.error(f"Signup error: {e}")
+
+
+# =========================================
+# IMAGE GENERATOR
+# =========================================
 
 else:
 
     st.success("Welcome to BINNYAI!")
 
-    if st.button("Logout"):
+    user_email = getattr(
+        st.session_state.user,
+        "email",
+        ""
+    )
+
+    if user_email:
+        st.caption(f"Logged in as: {user_email}")
+
+    # -------------------------------------
+    # LOGOUT
+    # -------------------------------------
+
+    if st.button(
+        "Logout",
+        key="logout_button"
+    ):
+
+        try:
+            supabase.auth.sign_out()
+        except Exception:
+            pass
+
         st.session_state.user = None
+        st.session_state.supabase_client = None
+        st.session_state.history = []
+
         st.rerun()
 
-    @st.cache_resource
-    def load_model():
-        if not torch.cuda.is_available():
-            raise RuntimeError(
-                "CUDA GPU आवश्यक छ। SDXL चलाउन GPU hosting चाहिन्छ।"
-            )
 
-        model = StableDiffusionXLPipeline.from_pretrained(
-            MODEL_ID,
-            torch_dtype=torch.float16,
-            use_safetensors=True
-        )
-        model.enable_attention_slicing()
-        model.to("cuda")
-        return model
+    st.divider()
 
-    st.subheader("🎨 Create Your Image")
+    st.header("🎨 Create Your Image")
+
+
+    # -------------------------------------
+    # PROMPTS
+    # -------------------------------------
 
     prompt = st.text_area(
         "Image Prompt",
-        placeholder="Describe the image you want..."
+        placeholder="Describe the image you want to generate...",
+        height=120
     )
 
     negative = st.text_area(
         "Negative Prompt",
-        placeholder="Blurry, low quality, distorted..."
+        placeholder="Blurry, low quality, distorted, bad anatomy...",
+        height=90
     )
+
+
+    # -------------------------------------
+    # IMAGE SETTINGS
+    # -------------------------------------
 
     col1, col2 = st.columns(2)
 
     with col1:
+
         ratio = st.selectbox(
             "Aspect Ratio",
             ["1:1", "16:9", "9:16"]
         )
 
     with col2:
+
         steps = st.slider(
             "Generation Steps",
-            15, 35, 25
+            min_value=15,
+            max_value=35,
+            value=25
         )
+
 
     guidance = st.slider(
         "Prompt Guidance",
-        1.0, 12.0, 7.5, 0.5
+        min_value=1.0,
+        max_value=12.0,
+        value=7.5,
+        step=0.5
     )
 
-    if st.button("✨ Generate Image", use_container_width=True):
+
+    # -------------------------------------
+    # GENERATE BUTTON
+    # -------------------------------------
+
+    if st.button(
+        "✨ Generate Image",
+        key="generate_button",
+        use_container_width=True
+    ):
 
         if not prompt.strip():
+
             st.warning("Please enter an image prompt.")
+
+        elif not GPU_API_URL or not GPU_API_KEY:
+
+            st.error(
+                "GPU API configuration missing. "
+                "Check Streamlit Secrets."
+            )
+
         else:
+
+            # T4 FRIENDLY RESOLUTIONS
+
+            dimensions = {
+                "1:1": (768, 768),
+                "16:9": (768, 432),
+                "9:16": (432, 768)
+            }
+
+            width, height = dimensions[ratio]
+
             try:
-                with st.spinner("Loading SDXL and generating image..."):
 
-                    pipe = load_model()
+                with st.spinner(
+                    "✨ BINNYAI is generating your image..."
+                ):
 
-                    dimensions = {
-                        "1:1": (1024, 1024),
-                        "16:9": (1024, 576),
-                        "9:16": (576, 1024)
-                    }
+                    response = requests.post(
 
-                    width, height = dimensions[ratio]
+                        GPU_API_URL + "/generate",
 
-                    with torch.inference_mode():
-                        result = pipe(
-                            prompt=prompt,
-                            negative_prompt=negative or None,
-                            width=width,
-                            height=height,
-                            num_inference_steps=steps,
-                            guidance_scale=guidance
-                        ).images[0]
+                        headers={
+                            "x-api-key": GPU_API_KEY
+                        },
 
-                    st.session_state.history.insert(0, result)
+                        json={
+                            "prompt": prompt.strip(),
+                            "negative_prompt": negative.strip(),
+                            "width": width,
+                            "height": height,
+                            "steps": steps,
+                            "guidance": guidance
+                        },
+
+                        timeout=600
+                    )
+
+                    response.raise_for_status()
+
+                    result_data = response.json()
+
+                    if "image" not in result_data:
+                        raise ValueError(
+                            "GPU API did not return an image."
+                        )
+
+                    image_bytes = base64.b64decode(
+                        result_data["image"],
+                        validate=True
+                    )
+
+                    generated_image = Image.open(
+                        BytesIO(image_bytes)
+                    ).convert("RGB")
+
+                    # SAVE TO HISTORY
+
+                    st.session_state.history.insert(
+                        0,
+                        {
+                            "id": uuid.uuid4().hex,
+                            "image": generated_image,
+                            "prompt": prompt.strip(),
+                            "image_bytes": image_bytes
+                        }
+                    )
+
                     st.session_state.history = (
                         st.session_state.history[:20]
                     )
 
-                    st.success("Image generated!")
+                    st.success(
+                        "Image generated successfully!"
+                    )
 
-            except torch.cuda.OutOfMemoryError:
-                torch.cuda.empty_cache()
+            except requests.exceptions.Timeout:
+
                 st.error(
-                    "GPU Memory कम भयो। GPU memory बढाउनुपर्छ।"
+                    "Generation timed out. "
+                    "Please check whether Colab GPU is running."
+                )
+
+            except requests.exceptions.ConnectionError:
+
+                st.error(
+                    "Cannot connect to BINNYAI GPU server. "
+                    "Check the Colab runtime and API URL."
+                )
+
+            except requests.exceptions.HTTPError as e:
+
+                error_detail = ""
+
+                if e.response is not None:
+                    error_detail = e.response.text[:500]
+
+                st.error(
+                    f"GPU API error: {e} {error_detail}"
                 )
 
             except Exception as e:
-                st.error(str(e))
+
+                st.error(
+                    f"Generation error: {e}"
+                )
+
+
+    # =====================================
+    # LATEST IMAGE PREVIEW
+    # =====================================
 
     if st.session_state.history:
 
-        st.subheader("🖼️ Your Image")
+        st.divider()
+
+        st.header("🖼️ Your Latest Image")
 
         latest = st.session_state.history[0]
-        st.image(latest, use_container_width=True)
 
-        buffer = BytesIO()
-        latest.save(buffer, format="PNG")
-
-        st.download_button(
-            "⬇️ Download Image",
-            data=buffer.getvalue(),
-            file_name="binnyai_image.png",
-            mime="image/png",
+        st.image(
+            latest["image"],
             use_container_width=True
         )
 
-        st.divider()
-        st.subheader("🕘 Last 20 Images")
+        st.caption(latest["prompt"])
 
-        for index, image in enumerate(st.session_state.history):
-            st.image(
-                image,
-                caption=f"Image {index + 1}",
-                width=250
-            )
+        st.download_button(
+            label="⬇️ Download Image",
+            data=latest["image_bytes"],
+            file_name="binnyai_image.png",
+            mime="image/png",
+            use_container_width=True,
+            key="download_latest"
+        )
+
+
+        # =================================
+        # IMAGE HISTORY
+        # =================================
+
+        st.divider()
+
+        st.header("🕘 Last 20 Images")
+
+        for index, item in enumerate(
+            st.session_state.history
+        ):
+
+            with st.expander(
+                f"Image {index + 1}"
+            ):
+
+                st.image(
+                    item["image"],
+                    use_container_width=True
+                )
+
+                st.caption(item["prompt"])
+
+                st.download_button(
+                    label="⬇️ Download This Image",
+                    data=item["image_bytes"],
+                    file_name=f"binnyai_{item['id']}.png",
+                    mime="image/png",
+                    key=f"download_{item['id']}"
+                )
+
+
+# =========================================
+# FOOTER
+# =========================================
 
 st.divider()
-st.caption("BINNYAI © AI IMAGE STUDIO")
+
+st.markdown(
+    "<p style='text-align:center;'>"
+    "BINNYAI © AI IMAGE STUDIO"
+    "</p>",
+    unsafe_allow_html=True
+)
