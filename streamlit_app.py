@@ -1,13 +1,13 @@
 
 import streamlit as st
-import torch
+import requests
 import uuid
 import os
 from pathlib import Path
 from PIL import Image
 from io import BytesIO
 from supabase import create_client
-from diffusers import StableDiffusionXLPipeline
+import base64
 
 st.set_page_config(
     page_title="BINNYAI",
