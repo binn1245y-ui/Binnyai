@@ -592,4 +592,4 @@ st.markdown(
     "BINNYAI © AI IMAGE STUDIO"
     "</p>",
     unsafe_allow_html=True
-)
+
