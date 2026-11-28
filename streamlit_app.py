@@ -22,7 +22,7 @@ st.set_page_config(
 
 
 # =========================================
-# CONFIGURATION FROM STREAMLIT SECRETS
+# CONFIGURATION
 # =========================================
 
 GPU_API_URL = st.secrets.get("GPU_API_URL", "").strip().rstrip("/")
@@ -47,7 +47,7 @@ if "history" not in st.session_state:
 
 
 # =========================================
-# SUPABASE CLIENT
+# SUPABASE
 # =========================================
 
 def get_supabase():
@@ -67,7 +67,7 @@ def get_supabase():
 
 
 # =========================================
-# CUSTOM DESIGN
+# DESIGN
 # =========================================
 
 st.markdown("""
@@ -114,12 +114,7 @@ p, label, span {
     color: white;
 }
 
-.stTextArea textarea {
-    background: #171528;
-    color: white;
-    border-radius: 10px;
-}
-
+.stTextArea textarea,
 .stTextInput input {
     background: #171528;
     color: white;
@@ -150,7 +145,7 @@ st.divider()
 
 
 # =========================================
-# CONFIGURATION CHECK
+# SUPABASE CONNECTION CHECK
 # =========================================
 
 try:
@@ -177,9 +172,7 @@ if st.session_state.user is None:
         "📝 Sign Up"
     ])
 
-    # -------------------------------------
     # LOGIN
-    # -------------------------------------
 
     with login_tab:
 
@@ -198,11 +191,11 @@ if st.session_state.user is None:
 
         if st.button(
             "Login",
-            key="login_button",
-            use_container_width=True
+            key="login_button"
         ):
 
             if not email.strip() or not password:
+
                 st.warning("Please enter email and password.")
 
             else:
@@ -217,9 +210,7 @@ if st.session_state.user is None:
                     if result.user:
 
                         st.session_state.user = result.user
-
                         st.success("Login successful!")
-
                         st.rerun()
 
                     else:
@@ -229,9 +220,7 @@ if st.session_state.user is None:
                     st.error(f"Login error: {e}")
 
 
-    # -------------------------------------
     # SIGN UP
-    # -------------------------------------
 
     with signup_tab:
 
@@ -256,19 +245,21 @@ if st.session_state.user is None:
 
         if st.button(
             "Create Account",
-            key="signup_button",
-            use_container_width=True
+            key="signup_button"
         ):
 
             if not new_email.strip():
+
                 st.warning("Enter your email.")
 
             elif len(new_password) < 8:
+
                 st.warning(
                     "Password must be at least 8 characters."
                 )
 
             elif new_password != confirm_password:
+
                 st.error("Passwords do not match.")
 
             else:
@@ -283,9 +274,7 @@ if st.session_state.user is None:
                     if result.session and result.user:
 
                         st.session_state.user = result.user
-
                         st.success("Account created!")
-
                         st.rerun()
 
                     else:
@@ -316,9 +305,8 @@ else:
     if user_email:
         st.caption(f"Logged in as: {user_email}")
 
-    # -------------------------------------
+
     # LOGOUT
-    # -------------------------------------
 
     if st.button(
         "Logout",
@@ -342,9 +330,7 @@ else:
     st.header("🎨 Create Your Image")
 
 
-    # -------------------------------------
     # PROMPTS
-    # -------------------------------------
 
     prompt = st.text_area(
         "Image Prompt",
@@ -359,9 +345,7 @@ else:
     )
 
 
-    # -------------------------------------
     # IMAGE SETTINGS
-    # -------------------------------------
 
     col1, col2 = st.columns(2)
 
@@ -391,14 +375,11 @@ else:
     )
 
 
-    # -------------------------------------
-    # GENERATE BUTTON
-    # -------------------------------------
+    # GENERATE IMAGE
 
     if st.button(
         "✨ Generate Image",
-        key="generate_button",
-        use_container_width=True
+        key="generate_button"
     ):
 
         if not prompt.strip():
@@ -413,8 +394,6 @@ else:
             )
 
         else:
-
-            # T4 FRIENDLY RESOLUTIONS
 
             dimensions = {
                 "1:1": (768, 768),
@@ -431,7 +410,6 @@ else:
                 ):
 
                     response = requests.post(
-
                         GPU_API_URL + "/generate",
 
                         headers={
@@ -467,8 +445,6 @@ else:
                     generated_image = Image.open(
                         BytesIO(image_bytes)
                     ).convert("RGB")
-
-                    # SAVE TO HISTORY
 
                     st.session_state.history.insert(
                         0,
@@ -520,9 +496,7 @@ else:
                 )
 
 
-    # =====================================
     # LATEST IMAGE PREVIEW
-    # =====================================
 
     if st.session_state.history:
 
@@ -544,14 +518,11 @@ else:
             data=latest["image_bytes"],
             file_name="binnyai_image.png",
             mime="image/png",
-            use_container_width=True,
             key="download_latest"
         )
 
 
-        # =================================
         # IMAGE HISTORY
-        # =================================
 
         st.divider()
 
@@ -592,4 +563,4 @@ st.markdown(
     "BINNYAI © AI IMAGE STUDIO"
     "</p>",
     unsafe_allow_html=True
-
+)
